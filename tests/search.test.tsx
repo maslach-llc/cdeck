@@ -133,6 +133,12 @@ test('the shortcut turns the band into search, the prompt is the field, Enter mo
   const altBand = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect((await altBand.find({ type: 'Text', text: /Search/ }))?.text).toContain('whole session · 2/3')
   await altBand.unmount()
+  // The same from shortcut commands, for terminals whose Alt never arrives.
+  await $.command.run({ command: 'deck-search-prev', args: '' })
+  await $.command.run({ command: 'deck-search-scope', args: '' })
+  const cmdBand = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await cmdBand.find({ type: 'Text', text: /Search/ }))?.text).toContain('last answer · 1/1')
+  await cmdBand.unmount()
   // alt+x ends it and gives the draft back.
   const ended = await $.prompt.edit({ origin: { kind: 'composer' }, key: { key: 'x', meta: true }, text: 'redis', cursor: 5, start: 5, end: 5, inputText: '' } as any)
   expect(ended.text).toBe('')

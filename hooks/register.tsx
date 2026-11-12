@@ -62,6 +62,8 @@ const DRAWN_ROWS = 4000
 let hideKey: string | null = null
 // The key bound to `command:deck-search`, for the search band's hint.
 let searchKey: string | null = null
+// The keys bound to the search's next / previous / scope commands, for its hint.
+let searchKeys: { next: string | null; prev: string | null; scope: string | null } = { next: null, prev: null, scope: null }
 // The band's render instance and the row its focus ring is on, for j / k.
 let bandId: string | null = null
 let bandFocus: string | null = null
@@ -86,6 +88,11 @@ export const register: Register = (on, rawOptions) => {
     sessionCwd = e.cwd
     hideKey = await boundKey($, 'command:deck-hide')
     searchKey = await boundKey($, 'command:deck-search')
+    searchKeys = {
+      next: await boundKey($, 'command:deck-search-next'),
+      prev: await boundKey($, 'command:deck-search-prev'),
+      scope: await boundKey($, 'command:deck-search-scope'),
+    }
     await $.tool.register({
       name: TOOL,
       isDeferred: false,
@@ -176,6 +183,9 @@ export const register: Register = (on, rawOptions) => {
     await $.command.register({ name: 'deck-all', description: 'Run deck: run all pending commands', immediate: true })
     await $.command.register({ name: 'deck-answer', description: 'Scroll to the start of the last answer', immediate: true })
     await $.command.register({ name: 'deck-hide', description: 'Run deck: hide the band, or show it again', immediate: true })
+    await $.command.register({ name: 'deck-search-next', description: 'Run deck search: next hit', immediate: true })
+    await $.command.register({ name: 'deck-search-prev', description: 'Run deck search: previous hit', immediate: true })
+    await $.command.register({ name: 'deck-search-scope', description: 'Run deck search: last answer or whole session', immediate: true })
     await $.command.register({
       name: 'deck-search',
       description: 'Search the last answer or the whole session from the prompt; again ends it',
@@ -363,6 +373,15 @@ export const register: Register = (on, rawOptions) => {
       else await dismiss($)
       return {}
     }
+    if (name === 'deck-search-next' || name === 'deck-search-prev' || name === 'deck-search-scope') {
+      const s = await read($, search)
+      if (!s.isOn) return { text: 'No search running.' }
+      if (name === 'deck-search-scope') {
+        await update($, search, x => ({ ...x, scope: x.scope === 'answer' ? 'session' : 'answer', at: 0 }))
+        await jumpToSelected($)
+      } else await stepHit($, name === 'deck-search-next' ? 1 : -1)
+      return {}
+    }
     if (name === 'deck-search') {
       const s = await read($, search)
       const query = e.args.trim()
@@ -429,7 +448,7 @@ export const register: Register = (on, rawOptions) => {
           <Text wrap="truncate-end">
             <Text bold>Search</Text>
             <Text dimColor>
-              {` · ${where} · ${count} · ${s.isBrowsing ? 'n / j next, N / k previous, type to refine' : 'Enter to browse'} · alt+key from the prompt · ${searchKey ?? '/deck-search'} ends`}
+              {` · ${where} · ${count} · ${s.isBrowsing ? 'n / j next, N / k previous, type to refine' : 'Enter to browse'} · ${searchHint()} · ${searchKey ?? '/deck-search'} ends`}
             </Text>
           </Text>
           {hits.slice(first, first + shown).map((hit, j) => {
@@ -767,6 +786,15 @@ async function jumpToSelected($: EngineInterface, isQuiet = false) {
 async function selectHit($: EngineInterface, at: number) {
   await update($, search, s => ({ ...s, at }))
   await jumpToSelected($)
+}
+
+/** The bound next / previous / scope keys, as the band's header names them. */
+function searchHint(): string {
+  const parts = [
+    searchKeys.next && searchKeys.prev ? `${searchKeys.next} / ${searchKeys.prev} next/prev` : '',
+    searchKeys.scope ? `${searchKeys.scope} scope` : '',
+  ].filter(Boolean)
+  return parts.length > 0 ? parts.join(' · ') : 'alt+j / alt+k next/prev'
 }
 
 async function stepHit($: EngineInterface, delta: number) {
@@ -1131,12 +1159,14 @@ async function boundKey($: EngineInterface, action: string): Promise<string | nu
     return null // a keybindings file Claude Code itself would warn about
   }
   const blocks = (parsed as { bindings?: { bindings?: Record<string, unknown> }[] }).bindings ?? []
+  const found: string[] = []
   for (const block of blocks) {
     for (const [keys, bound] of Object.entries(block.bindings ?? {})) {
-      if (bound === action) return keys.replace(/\b(meta|opt|option)\+/g, 'alt+')
+      if (bound === action) found.push(keys.replace(/\b(meta|opt|option)\+/g, 'alt+'))
     }
   }
-  return null
+  // Some terminals never deliver Alt, so a key without it is named first when there is one.
+  return found.find(k => !k.includes('alt+')) ?? found[0] ?? null
 }
 
 function headOf(text: string): string {
