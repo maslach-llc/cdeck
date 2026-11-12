@@ -236,10 +236,23 @@ export const register: Register = (on, rawOptions) => {
 
   on('prompt.edit', async ($, e, next) => {
     const s = await read($, search)
-    // Alt+x ends the search from the prompt, as x does in the focused band; the draft comes back.
-    if (s.isOn && e.key?.meta && e.key.key.toLowerCase() === 'x') {
-      await update($, search, () => SEARCH_OFF)
-      return { text: s.stash, cursor: s.stash.length }
+    // The search row's keys work from the prompt with Alt, so the band need not be focused:
+    // alt+j / alt+n next, alt+k / alt+p previous, alt+s switch scope, alt+x end (the draft comes back).
+    if (s.isOn && e.key?.meta && !e.key.ctrl) {
+      const k = e.key.key.toLowerCase()
+      if (k === 'x') {
+        await update($, search, () => SEARCH_OFF)
+        return { text: s.stash, cursor: s.stash.length }
+      }
+      if (k === 'j' || k === 'n' || k === 'k' || k === 'p') {
+        await stepHit($, k === 'j' || k === 'n' ? 1 : -1)
+        return { text: e.text, cursor: e.cursor }
+      }
+      if (k === 's') {
+        await update($, search, x => ({ ...x, scope: x.scope === 'answer' ? 'session' : 'answer', at: 0 }))
+        await jumpToSelected($, true)
+        return { text: e.text, cursor: e.cursor }
+      }
     }
     if (s.isOn && s.isBrowsing && e.key && !e.key.ctrl && !e.key.meta) {
       // As in vim after `/`: n / j next, N / k previous; the key is not typed.
@@ -416,7 +429,7 @@ export const register: Register = (on, rawOptions) => {
           <Text wrap="truncate-end">
             <Text bold>Search</Text>
             <Text dimColor>
-              {` · ${where} · ${count} · ${s.isBrowsing ? 'n / j next, N / k previous, type to refine' : 'Enter to browse'} · alt+x or ${searchKey ?? '/deck-search'} ends`}
+              {` · ${where} · ${count} · ${s.isBrowsing ? 'n / j next, N / k previous, type to refine' : 'Enter to browse'} · alt+key from the prompt · ${searchKey ?? '/deck-search'} ends`}
             </Text>
           </Text>
           {hits.slice(first, first + shown).map((hit, j) => {

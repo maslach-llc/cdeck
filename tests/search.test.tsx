@@ -124,8 +124,16 @@ test('the shortcut turns the band into search, the prompt is the field, Enter mo
   await clock.advance(1)
   expect(fills.at(-1)).toBe('half-typed prompt')
 
-  // Alt+x in the prompt ends a search too, and gives the draft back.
+  // The row's keys work from the prompt with Alt: alt+s switches scope, alt+j moves on, unTyped.
   await $.command.run({ command: 'deck-search', args: 'redis' })
+  const alt = (k: string) =>
+    $.prompt.edit({ origin: { kind: 'composer' }, key: { key: k, meta: true }, text: 'redis', cursor: 5, start: 5, end: 5, inputText: '' } as any)
+  expect((await alt('s')).text).toBe('redis')
+  expect((await alt('j')).text).toBe('redis')
+  const altBand = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await altBand.find({ type: 'Text', text: /Search/ }))?.text).toContain('whole session · 2/3')
+  await altBand.unmount()
+  // alt+x ends it and gives the draft back.
   const ended = await $.prompt.edit({ origin: { kind: 'composer' }, key: { key: 'x', meta: true }, text: 'redis', cursor: 5, start: 5, end: 5, inputText: '' } as any)
   expect(ended.text).toBe('')
   const gone = await $.ui.mount({ ...BAND, surface: 'terminal' })
