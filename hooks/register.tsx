@@ -14,8 +14,8 @@ const TAIL_CHARS = 6000
 
 const deck = atom({ plugin: 'run-deck', key: 'deck' } as const, null, { shape: 'deck-2' })
 const selected = atom({ plugin: 'run-deck', key: 'selected' } as const, null, { shape: 'selected-1' })
-const SEARCH_OFF: Search = { isOn: false, query: '', scope: 'answer', at: 0, stash: '' }
-const search = atom({ plugin: 'run-deck', key: 'search' } as const, SEARCH_OFF, { shape: 'search-2' })
+const SEARCH_OFF: Search = { isOn: false, query: '', scope: 'answer', at: 0, stash: '', isBrowsing: false }
+const search = atom({ plugin: 'run-deck', key: 'search' } as const, SEARCH_OFF, { shape: 'search-3' })
 
 type Surface = UiPressArgument['surface']
 
@@ -235,7 +235,18 @@ export const register: Register = (on, rawOptions) => {
   // --------------------------------------------------------- results back
 
   on('prompt.edit', async ($, e, next) => {
+    const s = await read($, search)
+    if (s.isOn && s.isBrowsing && e.key && !e.key.ctrl && !e.key.meta) {
+      // As in vim after `/`: n / j next, N / k previous; the key is not typed.
+      const k = e.key.key
+      const delta = k === 'j' || (k === 'n' && !e.key.shift) ? 1 : k === 'k' || k === 'N' || (k === 'n' && e.key.shift) ? -1 : 0
+      if (delta !== 0) {
+        await stepHit($, delta)
+        return { text: e.text, cursor: e.cursor }
+      }
+    }
     const box = await next(e)
+    if (s.isOn && s.isBrowsing) await update($, search, x => ({ ...x, isBrowsing: false }))
     await searchFor($, box.text)
     return box
   })
@@ -250,10 +261,12 @@ export const register: Register = (on, rawOptions) => {
     const s = await read($, search)
     if (s.isOn && !e.command && (e.origin?.kind ?? 'composer') === 'composer') {
       const total = (await listHits($, s)).length
-      const at = total > 0 ? (s.at + 1) % total : 0
+      // The first Enter keeps the hit typing reached and starts browsing; later ones move on.
+      const at = total > 0 ? (s.isBrowsing ? (s.at + 1) % total : s.at) : 0
+      await update($, search, x => ({ ...x, isBrowsing: total > 0 }))
       if (total > 0) await selectHit($, at)
       $.clock.after(0, () => void $.prompt.fill({ text: s.query }))
-      return { drop: total > 0 ? `Search: hit ${at + 1} of ${total}` : 'Search: no hits' }
+      return { drop: total > 0 ? `Search: hit ${at + 1} of ${total} · n / j next, N / k previous` : 'Search: no hits' }
     }
     if (e.command) return next(e)
     // A new prompt instead of /clear: the offer is withdrawn, and made again
@@ -343,7 +356,7 @@ export const register: Register = (on, rawOptions) => {
       }
       // The prompt becomes the search field; what was typed there comes back at the end.
       const stash = s.isOn ? s.stash : query ? '' : (await $.prompt.read()).text
-      await update($, search, x => ({ ...x, isOn: true, query, at: 0, stash }))
+      await update($, search, x => ({ ...x, isOn: true, query, at: 0, stash, isBrowsing: false }))
       $.clock.after(0, () => void $.prompt.fill({ text: query }))
       if (query) await jumpToSelected($)
       return {}
@@ -398,7 +411,7 @@ export const register: Register = (on, rawOptions) => {
           <Text wrap="truncate-end">
             <Text bold>Search</Text>
             <Text dimColor>
-              {` · ${where} · ${count} · Enter next · ${searchKey ?? '/deck-search'} ends`}
+              {` · ${where} · ${count} · ${s.isBrowsing ? 'n / j next, N / k previous, type to refine' : 'Enter to browse'} · ${searchKey ?? '/deck-search'} ends`}
             </Text>
           </Text>
           {hits.slice(first, first + shown).map((hit, j) => {
@@ -419,6 +432,12 @@ export const register: Register = (on, rawOptions) => {
             )
           })}
           <Box gap={2}>
+            <Button key="snext" plain hotkey={options.vimKeys ? 'j' : 'n'} onPress={() => void stepHit($, 1)}>
+              next
+            </Button>
+            <Button key="sprev" plain hotkey={options.vimKeys ? 'k' : 'p'} onPress={() => void stepHit($, -1)}>
+              previous
+            </Button>
             <Button key="scope" plain hotkey="s" onPress={() => void update($, search, x => ({ ...x, scope: x.scope === 'answer' ? 'session' : 'answer', at: 0 }))}>
               {s.scope === 'answer' ? 'whole session' : 'last answer'}
             </Button>
@@ -730,6 +749,12 @@ async function jumpToSelected($: EngineInterface, isQuiet = false) {
 async function selectHit($: EngineInterface, at: number) {
   await update($, search, s => ({ ...s, at }))
   await jumpToSelected($)
+}
+
+async function stepHit($: EngineInterface, delta: number) {
+  const s = await read($, search)
+  const total = (await listHits($, s)).length
+  if (total > 0) await selectHit($, (s.at + delta + total) % total)
 }
 
 async function endSearch($: EngineInterface) {

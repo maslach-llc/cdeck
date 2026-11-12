@@ -102,6 +102,24 @@ test('the shortcut turns the band into search, the prompt is the field, Enter mo
   expect(toasts.at(-1)).toContain('not drawn')
   await band.unmount()
 
+  // Browsing the whole session: n / j and N / k in the prompt move, and are not typed.
+  const scoped = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  await scoped.press({ key: 'scope' })
+  await scoped.unmount()
+  const key = (k: string, shift?: true) =>
+    $.prompt.edit({ origin: { kind: 'composer' }, key: { key: k, ...(shift ? { shift } : {}) }, text: 'redis', cursor: 5, start: 5, end: 5, inputText: k } as any)
+  expect((await key('j')).text).toBe('redis')
+  let browse = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await browse.find({ type: 'Text', text: /Search/ }))?.text).toContain('2/3')
+  await browse.unmount()
+  await key('N', true)
+  await key('k')
+  browse = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await browse.find({ type: 'Text', text: /Search/ }))?.text).toContain('3/3')
+  await browse.unmount()
+  // Any other key refines the query and stops browsing.
+  expect((await key('x')).text).toBe('redisx')
+
   await $.command.run({ command: 'deck-search', args: '' })
   await clock.advance(1)
   expect(fills.at(-1)).toBe('half-typed prompt')

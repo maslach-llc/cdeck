@@ -68,6 +68,8 @@ export type Search = {
   scope: SearchScope
   at: number
   stash: string
+  /** After Enter: n / j and N / k typed in the prompt move between hits instead of editing. */
+  isBrowsing: boolean
 }
 
 declare module 'claude-code' {
