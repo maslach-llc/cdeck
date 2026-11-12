@@ -1,10 +1,12 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren, UiPressArgument } from 'claude-code'
 
-import type { Action, ActionKind, ActionRisk, Choice, Deck } from '../types'
+import type { Action, ActionKind, ActionRisk, Choice, Deck, Search } from '../types'
 import { classifyKind, classifyRisk, lastShellBlock, parseBlock, shorten, stepKey } from './parse'
+import { type Hit, findHits, MAX_HITS, rowOf, scopeOf, snippet } from './search'
 
 const PANE = 'run-deck'
+const SEARCH_PANE = 'run-deck-search'
 const TOOL = 'request_user_action'
 const TOOL_NAME = 'mcp__run-deck__request_user_action'
 const OUTPUT_LINES = 300
@@ -13,6 +15,7 @@ const TAIL_CHARS = 6000
 
 const deck = atom({ plugin: 'run-deck', key: 'deck' } as const, null, { shape: 'deck-2' })
 const selected = atom({ plugin: 'run-deck', key: 'selected' } as const, null, { shape: 'selected-1' })
+const search = atom({ plugin: 'run-deck', key: 'search' } as const, { query: '', scope: 'answer' } as Search, { shape: 'search-1' })
 
 type Surface = UiPressArgument['surface']
 
@@ -51,6 +54,10 @@ const inFlight = new Set<string>()
 // start of the final answer can be scrolled to.
 let replyRows: { id: string; head: string }[] = []
 let answerRow: string | null = null
+// Every prompt and reply row drawn since the module loaded, oldest first, so a
+// search hit can scroll the transcript to the row it lies in.
+let drawnRows: { id: string; role: 'user' | 'assistant'; text: string }[] = []
+const DRAWN_ROWS = 4000
 // The key the person bound to `command:deck-hide`, for the hidden deck's row.
 let hideKey: string | null = null
 // The band's render instance and the row its focus ring is on, for j / k.
@@ -166,6 +173,12 @@ export const register: Register = (on, rawOptions) => {
     await $.command.register({ name: 'deck-all', description: 'Run deck: run all pending commands', immediate: true })
     await $.command.register({ name: 'deck-answer', description: 'Scroll to the start of the last answer', immediate: true })
     await $.command.register({ name: 'deck-hide', description: 'Run deck: hide the band, or show it again', immediate: true })
+    await $.command.register({
+      name: 'deck-search',
+      description: 'Search the last answer or the whole session; again closes it',
+      argumentHint: '[text]',
+      immediate: true,
+    })
 
     return next(e)
   })
@@ -271,7 +284,13 @@ export const register: Register = (on, rawOptions) => {
       if (head) {
         replyRows = [...replyRows.filter(r => r.id !== e.requestId), { id: e.requestId, head }].slice(-50)
       }
+      noteRow(e.requestId, 'assistant', e.props.text)
     }
+    return next(e)
+  })
+
+  on('ui.render', { component: 'UserMessage' }, ($, e, next) => {
+    noteRow(e.requestId, 'user', e.props.text)
     return next(e)
   })
 
@@ -288,6 +307,17 @@ export const register: Register = (on, rawOptions) => {
       if (!current) return { text: 'No run deck to hide.' }
       if (current.isHidden) await update($, deck, d => (d ? { ...d, isHidden: false } : d))
       else await dismiss($)
+      return {}
+    }
+    if (name === 'deck-search') {
+      const query = e.args.trim()
+      const isOpen = (await $.ui.panes()).some(p => p.id === SEARCH_PANE)
+      if (isOpen && !query) {
+        await $.ui.close({ id: SEARCH_PANE })
+        return {}
+      }
+      if (query) await update($, search, s => ({ ...s, query }))
+      await $.ui.open({ id: SEARCH_PANE, title: 'Search', closeOnEscape: true, focus: true, ...(options.background ? { backgroundColor: options.background } : {}) })
       return {}
     }
     if (name === 'deck-answer') {
@@ -586,6 +616,85 @@ export const register: Register = (on, rawOptions) => {
       </Box>
     )
   })
+
+  // ------------------------------------------------------------ search pane
+
+  on('ui.render', { component: 'Pane', requestId: SEARCH_PANE }, async ($, e) => {
+    const { Box, Button, Input, Text } = $.ui.resolve(e)
+    const s = await read($, search)
+    const messages = await $.session.messages()
+    const found = findHits(scopeOf(messages, s.scope), s.query)
+    // The last answer reads top to bottom; the session newest first.
+    const hits = s.scope === 'session' ? [...found].reverse() : found
+    const cols = Math.max(20, e.props.bodyColumns - 4)
+    const where = s.scope === 'answer' ? 'last answer' : 'whole session'
+    const count = !s.query.trim()
+      ? `in the ${where}`
+      : hits.length === 0
+        ? `no matches in the ${where}`
+        : `${hits.length >= MAX_HITS ? `${MAX_HITS}+` : hits.length} in the ${where}`
+
+    return (
+      <Box flexDirection="column">
+        <Input
+          key="query"
+          autoFocus
+          placeholder="search"
+          value={s.query}
+          submitLabel="jump"
+          onInput={value => void update($, search, x => ({ ...x, query: value }))}
+          onSubmit={value => {
+            const first = findHits(scopeOf(messages, s.scope), value)
+            const top = s.scope === 'session' ? first.at(-1) : first[0]
+            if (top) void jumpTo($, top)
+          }}
+        />
+        <Box gap={2}>
+          <Text dimColor>{count}</Text>
+          <Button key="scope" plain onPress={() => void update($, search, x => ({ ...x, scope: x.scope === 'answer' ? 'session' : 'answer' }))}>
+            {s.scope === 'answer' ? 'search whole session' : 'search last answer'}
+          </Button>
+          <Button key="close" plain role="dismiss" onPress={() => void $.ui.close({ id: SEARCH_PANE })}>
+            close
+          </Button>
+        </Box>
+        {hits.map((hit, i) => {
+          const cut = snippet(hit, cols)
+          return (
+            <Button key={`h${i}`} label={hit.line.slice(0, 80)} plain onPress={() => void jumpTo($, hit)}>
+              <Text dimColor>{hit.role === 'user' ? '> ' : '  '}</Text>
+              <Text wrap="truncate-end">
+                {cut.before}
+                <Text bold color="yellow">
+                  {cut.match}
+                </Text>
+                {cut.after}
+              </Text>
+            </Button>
+          )
+        })}
+      </Box>
+    )
+  })
+}
+
+// ------------------------------------------------------------------ search
+
+function noteRow(id: string, role: 'user' | 'assistant', text: string) {
+  if (!text.trim()) return
+  const at = drawnRows.findIndex(r => r.id === id)
+  if (at >= 0) drawnRows[at] = { id, role, text }
+  else drawnRows = [...drawnRows, { id, role, text }].slice(-DRAWN_ROWS)
+}
+
+async function jumpTo($: EngineInterface, hit: Hit) {
+  const id = rowOf(hit, drawnRows)
+  if (!id) {
+    $.ui.toast('That line is not drawn in the transcript yet; scroll up once and try again.')
+    return
+  }
+  const moved = await $.ui.scroll({ to: { requestId: id }, block: 'start' })
+  if (moved.deny) $.ui.toast(`Could not scroll: ${moved.deny}`)
 }
 
 // ------------------------------------------------------------------ helpers

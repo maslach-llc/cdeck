@@ -55,12 +55,22 @@ export type Deck = {
   isAllArmed?: boolean
 }
 
+/** `answer`: the last reply only; `session`: every prompt and reply. */
+export type SearchScope = 'answer' | 'session'
+
+export type Search = {
+  query: string
+  scope: SearchScope
+}
+
 declare module 'claude-code' {
   interface PluginState {
     'run-deck': {
       deck: Shaped<Deck | null>
       /** The action whose output the pane shows. */
       selected: Shaped<string | null>
+      /** What the search pane looks for, and where. */
+      search: Shaped<Search>
     }
   }
 }

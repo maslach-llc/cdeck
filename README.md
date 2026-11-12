@@ -56,14 +56,19 @@ Bare digits only work while the prompt is empty. To press a row while you are ty
         "meta+3": "command:deck-3",
         "meta+0": "command:deck-all",
         "meta+d": "command:deck-hide",
-        "meta+a": "command:deck-answer"
+        "meta+a": "command:deck-answer",
+        "ctrl+x /": "command:deck-search"
       }
     }
   ]
 }
 ```
 
-`deck-1` to `deck-9` press a row, `deck-all` runs everything pending, `deck-hide` folds the band to one row (naming the key that brings it back) or opens it again, and `deck-answer` scrolls the transcript to where the last answer starts. Each also works typed as a slash command.
+`deck-1` to `deck-9` press a row, `deck-all` runs everything pending, `deck-hide` folds the band to one row (naming the key that brings it back) or opens it again, `deck-answer` scrolls the transcript to where the last answer starts, and `deck-search` opens the search pane (pressed again, it closes). Each also works typed as a slash command.
+
+## Search
+
+`deck-search` (`ctrl+x /` above, or `/deck-search [text]`) opens a pane with a search field. It reads the last answer, or with `search whole session` every prompt and reply; matching is case-insensitive unless the text has a capital. Hits list as you type, the last answer top to bottom and the session newest first. Press a hit (or Enter for the top one) to scroll the transcript to it; that scrolling needs the fullscreen renderer, as `deck-answer` does. Tool output is not searched.
 
 ## Options
 
