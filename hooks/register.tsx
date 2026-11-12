@@ -236,6 +236,11 @@ export const register: Register = (on, rawOptions) => {
 
   on('prompt.edit', async ($, e, next) => {
     const s = await read($, search)
+    // Alt+x ends the search from the prompt, as x does in the focused band; the draft comes back.
+    if (s.isOn && e.key?.meta && e.key.key.toLowerCase() === 'x') {
+      await update($, search, () => SEARCH_OFF)
+      return { text: s.stash, cursor: s.stash.length }
+    }
     if (s.isOn && s.isBrowsing && e.key && !e.key.ctrl && !e.key.meta) {
       // As in vim after `/`: n / j next, N / k previous; the key is not typed.
       const k = e.key.key
@@ -411,7 +416,7 @@ export const register: Register = (on, rawOptions) => {
           <Text wrap="truncate-end">
             <Text bold>Search</Text>
             <Text dimColor>
-              {` · ${where} · ${count} · ${s.isBrowsing ? 'n / j next, N / k previous, type to refine' : 'Enter to browse'} · ${searchKey ?? '/deck-search'} ends`}
+              {` · ${where} · ${count} · ${s.isBrowsing ? 'n / j next, N / k previous, type to refine' : 'Enter to browse'} · alt+x or ${searchKey ?? '/deck-search'} ends`}
             </Text>
           </Text>
           {hits.slice(first, first + shown).map((hit, j) => {
