@@ -273,10 +273,11 @@ export const register: Register = (on, rawOptions) => {
       const total = (await listHits($, s)).length
       // The first Enter keeps the hit typing reached and starts browsing; later ones move on.
       const at = total > 0 ? (s.isBrowsing ? (s.at + 1) % total : s.at) : 0
-      await update($, search, x => ({ ...x, isBrowsing: total > 0 }))
+      // Browsing (j / k step instead of typing) only when there is more than one hit.
+      await update($, search, x => ({ ...x, isBrowsing: total > 1 }))
       if (total > 0) await selectHit($, at)
       $.clock.after(0, () => void $.prompt.fill({ text: s.query }))
-      return { drop: total > 0 ? `Search: hit ${at + 1} of ${total} · n / j next, N / k previous` : 'Search: no hits' }
+      return { drop: total > 1 ? `Search: hit ${at + 1} of ${total} · n / j next, N / k previous` : total === 1 ? 'Search: 1 hit' : 'Search: no hits' }
     }
     if (e.command) return next(e)
     // A new prompt instead of /clear: the offer is withdrawn, and made again
@@ -426,12 +427,15 @@ export const register: Register = (on, rawOptions) => {
       const room = Math.max(12, e.props.bodyColumns - 6)
       const shown = Math.max(1, Math.min(8, e.props.maxRows - 2))
       const first = Math.max(0, Math.min(s.at - Math.floor(shown / 2), hits.length - shown))
+      // Next / previous only show when there is something to step through.
+      const canStep = hits.length > 1
+      const browse = !canStep ? '' : s.isBrowsing ? 'n / j next, N / k previous, type to refine' : 'Enter to browse'
       return (
         <Box flexDirection="column" paddingX={1} backgroundColor={options.background || undefined}>
           <Text wrap="truncate-end">
             <Text bold>Search</Text>
             <Text dimColor>
-              {` · ${where} · ${count} · ${s.isBrowsing ? 'n / j next, N / k previous, type to refine' : 'Enter to browse'} · ${[searchHint(), `${searchKey ?? '/deck-search'} ends`].filter(Boolean).join(' · ')}`}
+              {` · ${[where, count, browse, searchHint(canStep), `${searchKey ?? '/deck-search'} ends`].filter(Boolean).join(' · ')}`}
             </Text>
           </Text>
           {hits.slice(first, first + shown).map((hit, j) => {
@@ -452,12 +456,16 @@ export const register: Register = (on, rawOptions) => {
             )
           })}
           <Box gap={2}>
-            <Button key="snext" plain hotkey={options.vimKeys ? 'j' : 'n'} onPress={() => void stepHit($, 1)}>
-              next
-            </Button>
-            <Button key="sprev" plain hotkey={options.vimKeys ? 'k' : 'p'} onPress={() => void stepHit($, -1)}>
-              previous
-            </Button>
+            {canStep && (
+              <Button key="snext" plain hotkey={options.vimKeys ? 'j' : 'n'} onPress={() => void stepHit($, 1)}>
+                next
+              </Button>
+            )}
+            {canStep && (
+              <Button key="sprev" plain hotkey={options.vimKeys ? 'k' : 'p'} onPress={() => void stepHit($, -1)}>
+                previous
+              </Button>
+            )}
             <Button key="scope" plain hotkey="s" onPress={() => void update($, search, x => ({ ...x, scope: x.scope === 'answer' ? 'session' : 'answer', at: 0 }))}>
               {s.scope === 'answer' ? 'whole session' : 'last answer'}
             </Button>
@@ -772,9 +780,9 @@ async function selectHit($: EngineInterface, at: number) {
 }
 
 /** The bound next / previous / scope keys, as the band's header names them. */
-function searchHint(): string {
+function searchHint(canStep: boolean): string {
   const parts = [
-    searchKeys.next && searchKeys.prev ? `${searchKeys.next} / ${searchKeys.prev} next/prev` : '',
+    canStep && searchKeys.next && searchKeys.prev ? `${searchKeys.next} / ${searchKeys.prev} next/prev` : '',
     searchKeys.scope ? `${searchKeys.scope} scope` : '',
   ].filter(Boolean)
   return parts.join(' · ')

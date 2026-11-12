@@ -86,15 +86,20 @@ test('the shortcut turns the band into search, the prompt is the field, Enter mo
     expect((await band.find({ type: 'Text', text: /Search/ }))?.text).toContain('last answer')
     expect((await band.find({ key: 'h0' }))?.text).toContain('Sessions live in redis too.')
     expect(await band.find({ key: 'h1' })).toBeUndefined()
+    // One hit: nothing to step through, so no next / previous.
+    expect(await band.find({ key: 'snext' })).toBeUndefined()
+    expect(await band.find({ key: 'sprev' })).toBeUndefined()
     await band.press({ key: 'scope' })
     expect(await band.find({ key: 'h2' })).toBeDefined()
+    expect(await band.find({ key: 'snext' })).toBeDefined()
+    expect(await band.find({ key: 'sprev' })).toBeDefined()
     await band.press({ key: 'scope' })
     await band.unmount()
   }
 
   // Enter searches on and sends nothing.
   const sent = await $.prompt.submit({ text: 'redis', origin: { kind: 'composer' } } as any)
-  expect('drop' in sent && sent.drop).toContain('hit 1 of 1')
+  expect('drop' in sent && sent.drop).toBe('Search: 1 hit')
 
   // No transcript row drawn yet: a press says so instead of scrolling nowhere.
   const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
@@ -106,6 +111,7 @@ test('the shortcut turns the band into search, the prompt is the field, Enter mo
   const scoped = await $.ui.mount({ ...BAND, surface: 'terminal' })
   await scoped.press({ key: 'scope' })
   await scoped.unmount()
+  expect('drop' in (await $.prompt.submit({ text: 'redis', origin: { kind: 'composer' } } as any))).toBe(true)
   const key = (k: string, shift?: true) =>
     $.prompt.edit({ origin: { kind: 'composer' }, key: { key: k, ...(shift ? { shift } : {}) }, text: 'redis', cursor: 5, start: 5, end: 5, inputText: k } as any)
   expect((await key('j')).text).toBe('redis')
