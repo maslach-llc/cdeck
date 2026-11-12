@@ -58,9 +58,16 @@ export type Deck = {
 /** `answer`: the last reply only; `session`: every prompt and reply. */
 export type SearchScope = 'answer' | 'session'
 
+/**
+ * Search mode: while `isOn` the band lists hits for the prompt's draft,
+ * `at` the selected one; `stash` is the draft that was there before.
+ */
 export type Search = {
+  isOn: boolean
   query: string
   scope: SearchScope
+  at: number
+  stash: string
 }
 
 declare module 'claude-code' {
@@ -69,7 +76,7 @@ declare module 'claude-code' {
       deck: Shaped<Deck | null>
       /** The action whose output the pane shows. */
       selected: Shaped<string | null>
-      /** What the search pane looks for, and where. */
+      /** Search mode: what the band looks for, where, and which hit is selected. */
       search: Shaped<Search>
     }
   }

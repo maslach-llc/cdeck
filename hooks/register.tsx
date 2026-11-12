@@ -6,7 +6,6 @@ import { classifyKind, classifyRisk, lastShellBlock, parseBlock, shorten, stepKe
 import { type Hit, findHits, MAX_HITS, rowOf, scopeOf, snippet } from './search'
 
 const PANE = 'run-deck'
-const SEARCH_PANE = 'run-deck-search'
 const TOOL = 'request_user_action'
 const TOOL_NAME = 'mcp__run-deck__request_user_action'
 const OUTPUT_LINES = 300
@@ -15,7 +14,8 @@ const TAIL_CHARS = 6000
 
 const deck = atom({ plugin: 'run-deck', key: 'deck' } as const, null, { shape: 'deck-2' })
 const selected = atom({ plugin: 'run-deck', key: 'selected' } as const, null, { shape: 'selected-1' })
-const search = atom({ plugin: 'run-deck', key: 'search' } as const, { query: '', scope: 'answer' } as Search, { shape: 'search-1' })
+const SEARCH_OFF: Search = { isOn: false, query: '', scope: 'answer', at: 0, stash: '' }
+const search = atom({ plugin: 'run-deck', key: 'search' } as const, SEARCH_OFF, { shape: 'search-2' })
 
 type Surface = UiPressArgument['surface']
 
@@ -60,6 +60,8 @@ let drawnRows: { id: string; role: 'user' | 'assistant'; text: string }[] = []
 const DRAWN_ROWS = 4000
 // The key the person bound to `command:deck-hide`, for the hidden deck's row.
 let hideKey: string | null = null
+// The key bound to `command:deck-search`, for the search band's hint.
+let searchKey: string | null = null
 // The band's render instance and the row its focus ring is on, for j / k.
 let bandId: string | null = null
 let bandFocus: string | null = null
@@ -83,6 +85,7 @@ export const register: Register = (on, rawOptions) => {
   on('session.start', async ($, e, next) => {
     sessionCwd = e.cwd
     hideKey = await boundKey($, 'command:deck-hide')
+    searchKey = await boundKey($, 'command:deck-search')
     await $.tool.register({
       name: TOOL,
       isDeferred: false,
@@ -175,7 +178,7 @@ export const register: Register = (on, rawOptions) => {
     await $.command.register({ name: 'deck-hide', description: 'Run deck: hide the band, or show it again', immediate: true })
     await $.command.register({
       name: 'deck-search',
-      description: 'Search the last answer or the whole session; again closes it',
+      description: 'Search the last answer or the whole session from the prompt; again ends it',
       argumentHint: '[text]',
       immediate: true,
     })
@@ -231,7 +234,27 @@ export const register: Register = (on, rawOptions) => {
 
   // --------------------------------------------------------- results back
 
+  on('prompt.edit', async ($, e, next) => {
+    const box = await next(e)
+    await searchFor($, box.text)
+    return box
+  })
+
+  on('prompt.change', async ($, e, next) => {
+    await searchFor($, e.text)
+    return next(e)
+  })
+
   on('prompt.submit', async ($, e, next) => {
+    // While searching, Enter in the prompt moves to the next hit and sends nothing.
+    const s = await read($, search)
+    if (s.isOn && !e.command && (e.origin?.kind ?? 'composer') === 'composer') {
+      const total = (await listHits($, s)).length
+      const at = total > 0 ? (s.at + 1) % total : 0
+      if (total > 0) await selectHit($, at)
+      $.clock.after(0, () => void $.prompt.fill({ text: s.query }))
+      return { drop: total > 0 ? `Search: hit ${at + 1} of ${total}` : 'Search: no hits' }
+    }
     if (e.command) return next(e)
     // A new prompt instead of /clear: the offer is withdrawn, and made again
     // at the end of the turn while the context is still that full.
@@ -310,14 +333,19 @@ export const register: Register = (on, rawOptions) => {
       return {}
     }
     if (name === 'deck-search') {
+      const s = await read($, search)
       const query = e.args.trim()
-      const isOpen = (await $.ui.panes()).some(p => p.id === SEARCH_PANE)
-      if (isOpen && !query) {
-        await $.ui.close({ id: SEARCH_PANE })
+      if (s.isOn && !query) {
+        await update($, search, () => SEARCH_OFF)
+        // The engine takes the box back from a command.run hook's turn after it returns.
+        $.clock.after(0, () => void $.prompt.fill({ text: s.stash }))
         return {}
       }
-      if (query) await update($, search, s => ({ ...s, query }))
-      await $.ui.open({ id: SEARCH_PANE, title: 'Search', closeOnEscape: true, focus: true, ...(options.background ? { backgroundColor: options.background } : {}) })
+      // The prompt becomes the search field; what was typed there comes back at the end.
+      const stash = s.isOn ? s.stash : query ? '' : (await $.prompt.read()).text
+      await update($, search, x => ({ ...x, isOn: true, query, at: 0, stash }))
+      $.clock.after(0, () => void $.prompt.fill({ text: query }))
+      if (query) await jumpToSelected($)
       return {}
     }
     if (name === 'deck-answer') {
@@ -347,11 +375,60 @@ export const register: Register = (on, rawOptions) => {
   // buttons themselves are not rows: a press on one leaves the last row recorded.
   on('ui.focus', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.element !== MOVE_DOWN && e.element !== MOVE_UP) bandFocus = e.element ?? null
-    return next(e)
+    const hit = e.element ? /^h(\d+)$/.exec(e.element) : null
+    const moved = await next(e)
+    // Selecting a hit (Tab, the arrows, a click) scrolls the transcript to it.
+    if (hit && e.origin.kind === 'person' && !moved.deny) await selectHit($, Number(hit[1]))
+    return moved
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     bandId = e.requestId
+    const s = await read($, search)
+    if (s.isOn && !e.props.hasSurvey) {
+      const { Box, Button, Text } = $.ui.resolve(e)
+      const hits = await listHits($, s)
+      const where = s.scope === 'answer' ? 'last answer' : 'whole session'
+      const count = !s.query.trim() ? 'type in the prompt' : hits.length === 0 ? 'no hits' : `${s.at + 1}/${hits.length >= MAX_HITS ? `${MAX_HITS}+` : hits.length}`
+      const room = Math.max(12, e.props.bodyColumns - 6)
+      const shown = Math.max(1, Math.min(8, e.props.maxRows - 2))
+      const first = Math.max(0, Math.min(s.at - Math.floor(shown / 2), hits.length - shown))
+      return (
+        <Box flexDirection="column" paddingX={1} backgroundColor={options.background || undefined}>
+          <Text wrap="truncate-end">
+            <Text bold>Search</Text>
+            <Text dimColor>
+              {` · ${where} · ${count} · Enter next · ${searchKey ?? '/deck-search'} ends`}
+            </Text>
+          </Text>
+          {hits.slice(first, first + shown).map((hit, j) => {
+            const i = first + j
+            const cut = snippet(hit, room)
+            return (
+              <Button key={`h${i}`} label={hit.line.slice(0, 80)} plain onPress={() => void selectHit($, i)}>
+                <Text color="suggestion">{i === s.at ? '›' : ' '}</Text>
+                <Text dimColor>{hit.role === 'user' ? '> ' : '  '}</Text>
+                <Text wrap="truncate-end" dimColor={i !== s.at}>
+                  {cut.before}
+                  <Text bold color="warning">
+                    {cut.match}
+                  </Text>
+                  {cut.after}
+                </Text>
+              </Button>
+            )
+          })}
+          <Box gap={2}>
+            <Button key="scope" plain hotkey="s" onPress={() => void update($, search, x => ({ ...x, scope: x.scope === 'answer' ? 'session' : 'answer', at: 0 }))}>
+              {s.scope === 'answer' ? 'whole session' : 'last answer'}
+            </Button>
+            <Button key="end" plain hotkey="x" role="dismiss" onPress={() => void endSearch($)}>
+              end search
+            </Button>
+          </Box>
+        </Box>
+      )
+    }
     const current = await read($, deck)
     if (e.props.hasSurvey || !current || (current.actions.length === 0 && !hasOpenChoices(current))) return next(e)
 
@@ -616,66 +693,6 @@ export const register: Register = (on, rawOptions) => {
       </Box>
     )
   })
-
-  // ------------------------------------------------------------ search pane
-
-  on('ui.render', { component: 'Pane', requestId: SEARCH_PANE }, async ($, e) => {
-    const { Box, Button, Input, Text } = $.ui.resolve(e)
-    const s = await read($, search)
-    const messages = await $.session.messages()
-    const found = findHits(scopeOf(messages, s.scope), s.query)
-    // The last answer reads top to bottom; the session newest first.
-    const hits = s.scope === 'session' ? [...found].reverse() : found
-    const cols = Math.max(20, e.props.bodyColumns - 4)
-    const where = s.scope === 'answer' ? 'last answer' : 'whole session'
-    const count = !s.query.trim()
-      ? `in the ${where}`
-      : hits.length === 0
-        ? `no matches in the ${where}`
-        : `${hits.length >= MAX_HITS ? `${MAX_HITS}+` : hits.length} in the ${where}`
-
-    return (
-      <Box flexDirection="column">
-        <Input
-          key="query"
-          autoFocus
-          placeholder="search"
-          value={s.query}
-          submitLabel="jump"
-          onInput={value => void update($, search, x => ({ ...x, query: value }))}
-          onSubmit={value => {
-            const first = findHits(scopeOf(messages, s.scope), value)
-            const top = s.scope === 'session' ? first.at(-1) : first[0]
-            if (top) void jumpTo($, top)
-          }}
-        />
-        <Box gap={2}>
-          <Text dimColor>{count}</Text>
-          <Button key="scope" plain onPress={() => void update($, search, x => ({ ...x, scope: x.scope === 'answer' ? 'session' : 'answer' }))}>
-            {s.scope === 'answer' ? 'search whole session' : 'search last answer'}
-          </Button>
-          <Button key="close" plain role="dismiss" onPress={() => void $.ui.close({ id: SEARCH_PANE })}>
-            close
-          </Button>
-        </Box>
-        {hits.map((hit, i) => {
-          const cut = snippet(hit, cols)
-          return (
-            <Button key={`h${i}`} label={hit.line.slice(0, 80)} plain onPress={() => void jumpTo($, hit)}>
-              <Text dimColor>{hit.role === 'user' ? '> ' : '  '}</Text>
-              <Text wrap="truncate-end">
-                {cut.before}
-                <Text bold color="yellow">
-                  {cut.match}
-                </Text>
-                {cut.after}
-              </Text>
-            </Button>
-          )
-        })}
-      </Box>
-    )
-  })
 }
 
 // ------------------------------------------------------------------ search
@@ -687,14 +704,46 @@ function noteRow(id: string, role: 'user' | 'assistant', text: string) {
   else drawnRows = [...drawnRows, { id, role, text }].slice(-DRAWN_ROWS)
 }
 
-async function jumpTo($: EngineInterface, hit: Hit) {
+/** The hits in band order: the last answer top to bottom, the session newest first. */
+async function listHits($: EngineInterface, s: Search): Promise<Hit[]> {
+  const found = findHits(scopeOf(await $.session.messages(), s.scope), s.query)
+  return s.scope === 'session' ? found.reverse() : found
+}
+
+/**
+ * Scrolls the transcript to the selected hit. `isQuiet` (while typing) says
+ * nothing when it cannot; a press, Enter or a moved focus ring does.
+ */
+async function jumpToSelected($: EngineInterface, isQuiet = false) {
+  const s = await read($, search)
+  const hit = (await listHits($, s))[s.at]
+  if (!hit) return
   const id = rowOf(hit, drawnRows)
   if (!id) {
-    $.ui.toast('That line is not drawn in the transcript yet; scroll up once and try again.')
+    if (!isQuiet) $.ui.toast('That line is not drawn in the transcript yet; scroll up once and try again.')
     return
   }
   const moved = await $.ui.scroll({ to: { requestId: id }, block: 'start' })
-  if (moved.deny) $.ui.toast(`Could not scroll: ${moved.deny}`)
+  if (moved.deny && !isQuiet) $.ui.toast(`Could not scroll: ${moved.deny}`)
+}
+
+async function selectHit($: EngineInterface, at: number) {
+  await update($, search, s => ({ ...s, at }))
+  await jumpToSelected($)
+}
+
+async function endSearch($: EngineInterface) {
+  const s = await read($, search)
+  await update($, search, () => SEARCH_OFF)
+  await $.prompt.fill({ text: s.stash })
+}
+
+/** The draft changed while searching: it is the query; the top hit is jumped to as you type. */
+async function searchFor($: EngineInterface, text: string) {
+  const s = await read($, search)
+  if (!s.isOn || text === s.query) return
+  await update($, search, x => ({ ...x, query: text, at: 0 }))
+  await jumpToSelected($, true)
 }
 
 // ------------------------------------------------------------------ helpers

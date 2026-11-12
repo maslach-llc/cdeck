@@ -64,11 +64,11 @@ Bare digits only work while the prompt is empty. To press a row while you are ty
 }
 ```
 
-`deck-1` to `deck-9` press a row, `deck-all` runs everything pending, `deck-hide` folds the band to one row (naming the key that brings it back) or opens it again, `deck-answer` scrolls the transcript to where the last answer starts, and `deck-search` opens the search pane (pressed again, it closes). Each also works typed as a slash command.
+`deck-1` to `deck-9` press a row, `deck-all` runs everything pending, `deck-hide` folds the band to one row (naming the key that brings it back) or opens it again, `deck-answer` scrolls the transcript to where the last answer starts, and `deck-search` starts or ends a search. Each also works typed as a slash command.
 
 ## Search
 
-`deck-search` (`ctrl+x /` above, or `/deck-search [text]`) opens a pane with a search field. It reads the last answer, or with `search whole session` every prompt and reply; matching is case-insensitive unless the text has a capital. Hits list as you type, the last answer top to bottom and the session newest first. Press a hit (or Enter for the top one) to scroll the transcript to it; that scrolling needs the fullscreen renderer, as `deck-answer` does. Tool output is not searched.
+`deck-search` (`ctrl+x /` above, or `/deck-search [text]`) turns the band into search and the prompt into its field: what you had typed is put aside and comes back when the search ends. Hits list in the band as you type, one short line each, and the transcript scrolls to the top one. Enter in the prompt moves to the next hit and sends nothing. Focus the band (`ctrl+x tab`) and Tab or the arrows walk the hits, the transcript following the one selected; a click does the same. `s` switches between the last answer and the whole session (every prompt and reply), `x` or `ctrl+x /` again ends it. Matching is case-insensitive unless the text has a capital. Scrolling needs the fullscreen renderer, as `deck-answer` does; tool output is not searched.
 
 ## Options
 

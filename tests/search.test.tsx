@@ -1,4 +1,4 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 
 import { findHits, rowOf, scopeOf } from '../hooks/search'
 
@@ -11,12 +11,11 @@ const MESSAGES = [
   { role: 'assistant', text: 'Sessions live in redis too.\nNothing else changed.' },
 ] as const
 
-const PANE = {
+const BAND = {
   plugin: 'run-deck',
-  component: 'Pane',
-  requestId: 'run-deck-search',
-  surface: 'terminal',
-  props: { title: 'Search', isFocused: true, bodyColumns: 60, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} },
+  component: 'AbovePrompt',
+  requestId: 'band',
+  props: { hasSurvey: false, isWorking: false, maxRows: 12, bodyColumns: 80, scroll: { offset: 0, bodyRows: 10 }, view: {} },
 } as const
 
 test('the last answer scope reads only the reply since the last prompt', () => {
@@ -46,52 +45,67 @@ test('a repeated line maps to its own row, counted from the newest', () => {
 })
 
 // The kit has no transcript to scroll ($.ui.scroll on a transcript row), so
-// this checks the pane and the toggle; rowOf above covers which row a hit hits.
-test('the shortcut opens the pane, lists hits, switches scope and closes on a second press', async ($, on) => {
-  const closed: string[] = []
+// this checks the band, the prompt as the field and the toggle; rowOf above
+// covers which row a hit lands on.
+test('the shortcut turns the band into search, the prompt is the field, Enter moves on, again ends it', async ($, on) => {
   const toasts: string[] = []
-  let open = false
+  const fills: string[] = []
+  let draft = 'half-typed prompt'
   on('tool.register', () => ({ value: { tool: 'mcp__run-deck__request_user_action' } }))
   on('command.register', () => ({ value: { command: 'deck' } }))
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   on('env.get', () => ({ value: undefined }))
   on('session.messages', () => ({ value: MESSAGES }))
-  on('ui.open', () => {
-    open = true
-    return { value: { isPlaced: true } }
+  on('prompt.read', () => ({ value: { text: draft, cursor: draft.length } }))
+  on('prompt.fill', (_: any, e: any) => {
+    fills.push(e.text)
+    draft = e.text
+    return { isFilled: true, text: e.text, cursor: e.text.length }
   })
-  on('ui.close', (_: any, e: any) => {
-    open = false
-    closed.push(e.id)
-    return { value: undefined }
+  on('prompt.edit', (_: any, e: any) => {
+    const text = e.text.slice(0, e.start) + e.inputText + e.text.slice(e.end)
+    return { text, cursor: e.start + e.inputText.length }
   })
-  on('ui.panes', () => ({ value: open ? [{ id: 'run-deck-search' }] : [] }))
+  on('prompt.submit', (_: any, e: any) => ({ text: e.text }))
   on('ui.toast', (_: any, e: any) => {
     toasts.push(e.text)
     return { value: undefined }
   })
+  on('ui.status', () => ({ value: undefined }))
+  const clock = mock.clock(on)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
 
-  await $.command.run({ command: 'deck-search', args: 'redis' })
-  expect(open).toBe(true)
+  await $.command.run({ command: 'deck-search', args: '' })
+  await clock.advance(1)
+  expect(fills).toEqual([''])
+
+  await $.prompt.edit({ origin: { kind: 'composer' }, text: '', cursor: 0, start: 0, end: 0, inputText: 'redis' } as any)
 
   for (const surface of ['terminal', 'desktop'] as const) {
-    const pane = await $.ui.mount({ ...PANE, surface })
-    expect((await pane.find({ key: 'h0' }))?.text).toContain('Sessions live in redis too.')
-    expect(await pane.find({ key: 'h1' })).toBeUndefined()
-    await pane.press({ key: 'scope' })
-    expect((await pane.find({ key: 'scope' }))?.text).toContain('search last answer')
-    expect(await pane.find({ key: 'h2' })).toBeDefined()
-    await pane.press({ key: 'scope' })
-    await pane.unmount()
+    const band = await $.ui.mount({ ...BAND, surface })
+    expect((await band.find({ type: 'Text', text: /Search/ }))?.text).toContain('last answer')
+    expect((await band.find({ key: 'h0' }))?.text).toContain('Sessions live in redis too.')
+    expect(await band.find({ key: 'h1' })).toBeUndefined()
+    await band.press({ key: 'scope' })
+    expect(await band.find({ key: 'h2' })).toBeDefined()
+    await band.press({ key: 'scope' })
+    await band.unmount()
   }
 
-  // No transcript row drawn yet: the press says so instead of scrolling nowhere.
-  const pane = await $.ui.mount(PANE)
-  await pane.press({ key: 'h0' })
+  // Enter searches on and sends nothing.
+  const sent = await $.prompt.submit({ text: 'redis', origin: { kind: 'composer' } } as any)
+  expect('drop' in sent && sent.drop).toContain('hit 1 of 1')
+
+  // No transcript row drawn yet: a press says so instead of scrolling nowhere.
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  await band.press({ key: 'h0' })
   expect(toasts.at(-1)).toContain('not drawn')
-  await pane.unmount()
+  await band.unmount()
 
   await $.command.run({ command: 'deck-search', args: '' })
-  expect(closed).toEqual(['run-deck-search'])
+  await clock.advance(1)
+  expect(fills.at(-1)).toBe('half-typed prompt')
+  const after = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await after.find({ key: 'h0' })).toBeUndefined()
+  await after.unmount()
 })
