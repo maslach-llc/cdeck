@@ -58,9 +58,10 @@ Bare digits only work while the prompt is empty. To press a row while you are ty
         "meta+d": "command:deck-hide",
         "meta+a": "command:deck-answer",
         "ctrl+x /": "command:deck-search",
-        "ctrl+x j": "command:deck-search-next",
-        "ctrl+x k": "command:deck-search-prev",
-        "ctrl+x s": "command:deck-search-scope"
+        "meta+j": "command:deck-search-next",
+        "meta+k": "command:deck-search-prev",
+        "meta+s": "command:deck-search-scope",
+        "meta+x": "command:deck-search"
       }
     }
   ]
@@ -71,9 +72,7 @@ Bare digits only work while the prompt is empty. To press a row while you are ty
 
 ## Search
 
-`deck-search` (`ctrl+x /` above, or `/deck-search [text]`) turns the band into search and the prompt into its field: what you had typed is put aside and comes back when the search ends. Hits list in the band as you type, one short line each, and the transcript scrolls to the top one. Enter in the prompt sends nothing: the first one starts browsing, as `/` then Enter does in vim, and from then on `n` / `j` move to the next hit and `N` / `k` to the previous one (Enter moves on too); any other key goes back to refining the text. Focus the band (`ctrl+x tab`) and Tab or the arrows walk the hits, the transcript following the one selected; a click does the same. In the focused band `n` / `p` (or `j` / `k` with `vim_keys`) step through the hits, `s` switches between the last answer and the whole session (every prompt and reply), `x` (or `ctrl+x /` again) ends it. From the prompt, with no focus needed, `deck-search-next`, `deck-search-prev` and `deck-search-scope` do the same (bound above to `ctrl+x j`, `ctrl+x k`, `ctrl+x s`; the band's header names the keys you bound); where the terminal delivers Alt, `alt+j` / `alt+k` / `alt+s` / `alt+x` work too.
-
-If Alt never reaches Claude Code in your terminal (the Alt shortcuts above do nothing), bind the deck's commands on the `ctrl+x` prefix instead, such as `ctrl+x 1` for `deck-1` and `ctrl+x a` for `deck-answer`; the hidden deck's row names a key without Alt when there is one. Matching is case-insensitive unless the text has a capital. Scrolling needs the fullscreen renderer, as `deck-answer` does; tool output is not searched.
+`deck-search` (`ctrl+x /` above, or `/deck-search [text]`) turns the band into search and the prompt into its field: what you had typed is put aside and comes back when the search ends. Hits list in the band as you type, one short line each, and the transcript scrolls to the top one. Enter in the prompt sends nothing: the first one starts browsing, as `/` then Enter does in vim, and from then on `n` / `j` move to the next hit and `N` / `k` to the previous one (Enter moves on too); any other key goes back to refining the text. Focus the band (`ctrl+x tab`) and Tab or the arrows walk the hits, the transcript following the one selected; a click does the same. In the focused band `n` / `p` (or `j` / `k` with `vim_keys`) step through the hits, `s` switches between the last answer and the whole session (every prompt and reply), `x` (or `ctrl+x /` again) ends it. From the prompt, with no focus needed, `deck-search-next`, `deck-search-prev` and `deck-search-scope` do the same; bind them, as above, to `alt+j`, `alt+k` and `alt+s` (and `deck-search` to `alt+x` to end it). The band's header names the keys you bound. Outside a search they do nothing. Matching is case-insensitive unless the text has a capital. Scrolling needs the fullscreen renderer, as `deck-answer` does; tool output is not searched.
 
 ## Options
 

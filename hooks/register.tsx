@@ -246,24 +246,6 @@ export const register: Register = (on, rawOptions) => {
 
   on('prompt.edit', async ($, e, next) => {
     const s = await read($, search)
-    // The search row's keys work from the prompt with Alt, so the band need not be focused:
-    // alt+j / alt+n next, alt+k / alt+p previous, alt+s switch scope, alt+x end (the draft comes back).
-    if (s.isOn && e.key?.meta && !e.key.ctrl) {
-      const k = e.key.key.toLowerCase()
-      if (k === 'x') {
-        await update($, search, () => SEARCH_OFF)
-        return { text: s.stash, cursor: s.stash.length }
-      }
-      if (k === 'j' || k === 'n' || k === 'k' || k === 'p') {
-        await stepHit($, k === 'j' || k === 'n' ? 1 : -1)
-        return { text: e.text, cursor: e.cursor }
-      }
-      if (k === 's') {
-        await update($, search, x => ({ ...x, scope: x.scope === 'answer' ? 'session' : 'answer', at: 0 }))
-        await jumpToSelected($, true)
-        return { text: e.text, cursor: e.cursor }
-      }
-    }
     if (s.isOn && s.isBrowsing && e.key && !e.key.ctrl && !e.key.meta) {
       // As in vim after `/`: n / j next, N / k previous; the key is not typed.
       const k = e.key.key
@@ -375,7 +357,8 @@ export const register: Register = (on, rawOptions) => {
     }
     if (name === 'deck-search-next' || name === 'deck-search-prev' || name === 'deck-search-scope') {
       const s = await read($, search)
-      if (!s.isOn) return { text: 'No search running.' }
+      // Bound to plain Alt keys, so outside a search they do nothing.
+      if (!s.isOn) return {}
       if (name === 'deck-search-scope') {
         await update($, search, x => ({ ...x, scope: x.scope === 'answer' ? 'session' : 'answer', at: 0 }))
         await jumpToSelected($)
@@ -448,7 +431,7 @@ export const register: Register = (on, rawOptions) => {
           <Text wrap="truncate-end">
             <Text bold>Search</Text>
             <Text dimColor>
-              {` · ${where} · ${count} · ${s.isBrowsing ? 'n / j next, N / k previous, type to refine' : 'Enter to browse'} · ${searchHint()} · ${searchKey ?? '/deck-search'} ends`}
+              {` · ${where} · ${count} · ${s.isBrowsing ? 'n / j next, N / k previous, type to refine' : 'Enter to browse'} · ${[searchHint(), `${searchKey ?? '/deck-search'} ends`].filter(Boolean).join(' · ')}`}
             </Text>
           </Text>
           {hits.slice(first, first + shown).map((hit, j) => {
@@ -794,7 +777,7 @@ function searchHint(): string {
     searchKeys.next && searchKeys.prev ? `${searchKeys.next} / ${searchKeys.prev} next/prev` : '',
     searchKeys.scope ? `${searchKeys.scope} scope` : '',
   ].filter(Boolean)
-  return parts.length > 0 ? parts.join(' · ') : 'alt+j / alt+k next/prev'
+  return parts.join(' · ')
 }
 
 async function stepHit($: EngineInterface, delta: number) {
@@ -1165,8 +1148,7 @@ async function boundKey($: EngineInterface, action: string): Promise<string | nu
       if (bound === action) found.push(keys.replace(/\b(meta|opt|option)\+/g, 'alt+'))
     }
   }
-  // Some terminals never deliver Alt, so a key without it is named first when there is one.
-  return found.find(k => !k.includes('alt+')) ?? found[0] ?? null
+  return found[0] ?? null
 }
 
 function headOf(text: string): string {
