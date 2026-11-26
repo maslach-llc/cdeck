@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 const BAND = {
-  plugin: 'run-deck',
+  plugin: 'cdeck',
   component: 'AbovePrompt',
   requestId: 'band',
   props: {
@@ -18,7 +18,7 @@ const ANSWER = 'Done.\n\n## Run\n\n```bash\ncd ~/app\nnpm run build\ngit push or
 
 // Every hook beneath the plugin is registered before the first call on `$`.
 function stubEngine(on: any, extra: (on: any) => void = () => {}) {
-  on('tool.register', () => ({ value: { tool: 'mcp__run-deck__request_user_action' } }))
+  on('tool.register', () => ({ value: { tool: 'mcp__cdeck__request_user_action' } }))
   on('command.register', () => ({ value: { command: 'deck' } }))
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   on('turn.start', () => ({}))
@@ -51,11 +51,11 @@ test('a reply ending in a bash block becomes buttons on every surface', async ($
 })
 
 const PANE = {
-  plugin: 'run-deck',
+  plugin: 'cdeck',
   component: 'Pane',
-  requestId: 'run-deck',
+  requestId: 'cdeck',
   surface: 'terminal',
-  props: { title: 'Run deck', isFocused: true, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} },
+  props: { title: 'cdeck', isFocused: true, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} },
 } as const
 
 test('a manual action opens its details on press, ticks off with d and is reported with the next prompt', async ($, on) => {
@@ -70,7 +70,7 @@ test('a manual action opens its details on press, ticks off with d and is report
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
 
   await $.tool.call({
-    tool: 'mcp__run-deck__request_user_action',
+    tool: 'mcp__cdeck__request_user_action',
     summary: 'Finish the setup',
     actions: [{ label: 'Enable the API', command: 'Open the console and enable the Maps API', kind: 'manual' }],
   })
@@ -111,7 +111,7 @@ test('a dismissed deck shrinks to one row and /deck show brings it back', async 
 
   ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect(await ui.find({ key: 'r1' })).toBeUndefined()
-  expect((await ui.find({ key: 'unhide' }))?.text).toContain('Run deck hidden')
+  expect((await ui.find({ key: 'unhide' }))?.text).toContain('cdeck hidden')
   await ui.unmount()
 
   await $.command.run({ command: 'deck', args: 'show' })
@@ -126,7 +126,7 @@ test('details shows the whole command and its why, and steps through the rows', 
 
   const long = 'glab api -X POST projects/cindev%2Fcindev.com/variables -f key=GH_READ_TOKEN -F masked=true -F masked_and_hidden=true -F protected=true'
   await $.tool.call({
-    tool: 'mcp__run-deck__request_user_action',
+    tool: 'mcp__cdeck__request_user_action',
     summary: 'Set the token',
     actions: [
       { label: 'Store the token', command: long, kind: 'shell', why: 'Release builds need it to fetch the UI library' },

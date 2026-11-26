@@ -1,5 +1,5 @@
 {
-  "name": "run-deck",
+  "name": "cdeck",
   "version": "0.9.11",
   "description": "Turns the commands Claude asks you to run into numbered buttons above the prompt: press a digit to run one, see the exit code, and the output rides back to Claude with your next prompt.",
   "author": {
@@ -7,8 +7,8 @@
     "email": "hello@maslach.com",
     "url": "https://maslach.com"
   },
-  "homepage": "https://github.com/maslach-llc/run-deck",
-  "repository": "https://github.com/maslach-llc/run-deck",
+  "homepage": "https://github.com/maslach-llc/cdeck",
+  "repository": "https://github.com/maslach-llc/cdeck",
   "license": "MIT",
   "keywords": [
     "mod",

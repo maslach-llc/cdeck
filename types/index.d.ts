@@ -74,7 +74,7 @@ export type Search = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'run-deck': {
+    'cdeck': {
       deck: Shaped<Deck | null>
       /** The action whose output the pane shows. */
       selected: Shaped<string | null>

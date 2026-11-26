@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 const BAND = {
-  plugin: 'run-deck',
+  plugin: 'cdeck',
   component: 'AbovePrompt',
   requestId: 'band',
   props: {
@@ -22,7 +22,7 @@ type Seen = { prompts: { text: string; context?: readonly string[] }[]; spawns: 
 // `fail` names the commands the fake shell exits 1 on.
 function stubEngine(on: any, fail: string[], drop?: string): Seen {
   const seen: Seen = { prompts: [], spawns: [], opened: [], toasts: [] }
-  on('tool.register', () => ({ value: { tool: 'mcp__run-deck__request_user_action' } }))
+  on('tool.register', () => ({ value: { tool: 'mcp__cdeck__request_user_action' } }))
   on('command.register', () => ({ value: { command: 'deck' } }))
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   on('turn.start', () => ({}))
@@ -94,16 +94,16 @@ test('a success shows no pane, and pressing the finished row opens its output', 
   expect((await ui.find({ key: 'r2' }))?.text).toContain('exit 0')
 
   await ui.press({ key: 'r2' })
-  expect(seen.opened).toEqual(['run-deck'])
+  expect(seen.opened).toEqual(['cdeck'])
   expect(seen.spawns).toEqual(['npm run build'])
   await ui.unmount()
 
   const pane = await $.ui.mount({
-    plugin: 'run-deck',
+    plugin: 'cdeck',
     component: 'Pane',
-    requestId: 'run-deck',
+    requestId: 'cdeck',
     surface: 'terminal',
-    props: { title: 'Run deck', isFocused: true, bodyColumns: 80, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} },
+    props: { title: 'cdeck', isFocused: true, bodyColumns: 80, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} },
   })
   expect((await pane.find({ type: 'Text', text: /npm run build: ok/ }))?.text).toBe('npm run build: ok')
   await pane.press({ key: 'rerun' })
@@ -193,7 +193,7 @@ test('a reply row sends its text as the prompt with one press, run all skips it,
   })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await $.tool.call({
-    tool: 'mcp__run-deck__request_user_action',
+    tool: 'mcp__cdeck__request_user_action',
     summary: 'go-aheads',
     actions: [
       { label: 'npm test', command: 'npm test', kind: 'shell' },
@@ -226,7 +226,7 @@ test('a reply the session does not take goes back to pending, and the press can 
   })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await $.tool.call({
-    tool: 'mcp__run-deck__request_user_action',
+    tool: 'mcp__cdeck__request_user_action',
     summary: 'go-ahead',
     actions: [{ label: 'Yes: commit it', command: 'yes: commit it', kind: 'reply' }],
   })

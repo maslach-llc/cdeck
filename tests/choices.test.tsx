@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 const BAND = {
-  plugin: 'run-deck',
+  plugin: 'cdeck',
   component: 'AbovePrompt',
   requestId: 'band',
   surface: 'terminal',
@@ -20,7 +20,7 @@ type Seen = { prompts: string[] }
 // Every hook beneath the plugin is registered before the first call on `$`.
 function stubEngine(on: any): Seen {
   const seen: Seen = { prompts: [] }
-  on('tool.register', () => ({ value: { tool: 'mcp__run-deck__request_user_action' } }))
+  on('tool.register', () => ({ value: { tool: 'mcp__cdeck__request_user_action' } }))
   on('command.register', () => ({ value: { command: 'deck' } }))
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   on('turn.start', () => ({}))
@@ -49,7 +49,7 @@ test('a lone pick-one question sends on the pick and shrinks to its answer', asy
   const seen = stubEngine(on)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await $.tool.call({
-    tool: 'mcp__run-deck__request_user_action',
+    tool: 'mcp__cdeck__request_user_action',
     summary: 'Check, then pick',
     actions: [{ label: 'Check the lane', command: 'Toggle the lane on Ideas', kind: 'manual' }],
     choices: [{ question: 'Default for Ideas', options: [{ label: 'Off by default' }, { label: 'On in Ideas' }] }],
@@ -75,7 +75,7 @@ test('checkboxes toggle, radios replace, and each question sends on its own', as
   const seen = stubEngine(on)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await $.tool.call({
-    tool: 'mcp__run-deck__request_user_action',
+    tool: 'mcp__cdeck__request_user_action',
     choices: [
       { question: 'Ship to', multi: true, options: ['staging', 'prod', 'preview'] },
       { question: 'Tag', options: [{ label: 'patch' }, { label: 'minor' }] },
@@ -124,7 +124,7 @@ test('digits number the options after the actions, each question followed by its
   stubEngine(on)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await $.tool.call({
-    tool: 'mcp__run-deck__request_user_action',
+    tool: 'mcp__cdeck__request_user_action',
     actions: [{ label: 'npm test', command: 'npm test', kind: 'shell' }],
     choices: [{ question: 'Also', multi: true, options: ['lint', 'build'] }],
   })
@@ -139,7 +139,7 @@ test('pressing one reply leaves the others to press, and the deck clears when al
   const seen = stubEngine(on)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await $.tool.call({
-    tool: 'mcp__run-deck__request_user_action',
+    tool: 'mcp__cdeck__request_user_action',
     actions: [
       { label: 'Back up the env', command: 'yes: back up the env', kind: 'reply' },
       { label: 'Set the recipients', command: 'yes: set the recipients', kind: 'reply' },
@@ -173,7 +173,7 @@ test('related rows sit under headings, replies after commands, and run all count
   stubEngine(on)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await $.tool.call({
-    tool: 'mcp__run-deck__request_user_action',
+    tool: 'mcp__cdeck__request_user_action',
     actions: [
       { label: 'Yes', command: 'yes: do it', kind: 'reply' },
       { label: 'npm test', command: 'npm test', kind: 'shell' },
@@ -202,7 +202,7 @@ test('the digit shortcuts send the answers and a reply, outside the command hook
   const clock = mock.clock(on)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await $.tool.call({
-    tool: 'mcp__run-deck__request_user_action',
+    tool: 'mcp__cdeck__request_user_action',
     choices: [{ question: 'Next', multi: true, options: ['consent', 'fix the link'] }],
   })
 
@@ -214,7 +214,7 @@ test('the digit shortcuts send the answers and a reply, outside the command hook
   expect(seen.prompts).toEqual(['Next: consent, fix the link'])
 
   await $.tool.call({
-    tool: 'mcp__run-deck__request_user_action',
+    tool: 'mcp__cdeck__request_user_action',
     actions: [{ label: 'Yes: commit it', command: 'yes: commit it', kind: 'reply' }],
   })
   await $.command.run({ command: 'deck-1', args: '' })

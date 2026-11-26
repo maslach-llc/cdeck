@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 const BAND = {
-  plugin: 'run-deck',
+  plugin: 'cdeck',
   component: 'AbovePrompt',
   requestId: 'band',
   surface: 'terminal',
@@ -20,7 +20,7 @@ const BLOCK = 'Done.\n\n```bash\nnpm test\n```\n'
 // Every hook beneath the plugin is registered before the first call on `$`.
 function stubEngine(on: any, percent: number) {
   const ran: string[] = []
-  on('tool.register', () => ({ value: { tool: 'mcp__run-deck__request_user_action' } }))
+  on('tool.register', () => ({ value: { tool: 'mcp__cdeck__request_user_action' } }))
   on('command.register', () => ({ value: { command: 'deck' } }))
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   on('turn.start', () => ({}))
@@ -103,7 +103,7 @@ test('a slash row pressed by its digit runs after the command hook returns', asy
   const clock = mock.clock(on)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await $.tool.call({
-    tool: 'mcp__run-deck__request_user_action',
+    tool: 'mcp__cdeck__request_user_action',
     actions: [{ label: 'Update the plugin', command: '/plugin', kind: 'slash' }],
   })
   // the press comes in as /deck-1, a command.run hook: /plugin must wait for it to return

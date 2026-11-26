@@ -5,17 +5,17 @@ import type { Action, ActionKind, ActionRisk, Choice, Deck, Search } from '../ty
 import { classifyKind, classifyRisk, lastShellBlock, parseBlock, shorten, stepKey } from './parse'
 import { type Hit, findHits, MAX_HITS, rowOf, scopeOf, snippet } from './search'
 
-const PANE = 'run-deck'
+const PANE = 'cdeck'
 const TOOL = 'request_user_action'
-const TOOL_NAME = 'mcp__run-deck__request_user_action'
+const TOOL_NAME = 'mcp__cdeck__request_user_action'
 const OUTPUT_LINES = 300
 const TAIL_LINES = 40
 const TAIL_CHARS = 6000
 
-const deck = atom({ plugin: 'run-deck', key: 'deck' } as const, null, { shape: 'deck-2' })
-const selected = atom({ plugin: 'run-deck', key: 'selected' } as const, null, { shape: 'selected-1' })
+const deck = atom({ plugin: 'cdeck', key: 'deck' } as const, null, { shape: 'deck-2' })
+const selected = atom({ plugin: 'cdeck', key: 'selected' } as const, null, { shape: 'selected-1' })
 const SEARCH_OFF: Search = { isOn: false, query: '', scope: 'answer', at: 0, stash: '', isBrowsing: false }
-const search = atom({ plugin: 'run-deck', key: 'search' } as const, SEARCH_OFF, { shape: 'search-3' })
+const search = atom({ plugin: 'cdeck', key: 'search' } as const, SEARCH_OFF, { shape: 'search-3' })
 
 type Surface = UiPressArgument['surface']
 
@@ -97,11 +97,11 @@ export const register: Register = (on, rawOptions) => {
       name: TOOL,
       isDeferred: false,
       description:
-        'Queue commands the user must run themselves (interactive logins, steps you cannot or should not run, manual steps) as numbered rows in the run deck. ' +
+        'Queue commands the user must run themselves (interactive logins, steps you cannot or should not run, manual steps) as numbered rows in the cdeck. ' +
         'Results reach you with the user\'s next prompt; a failed command usually comes back right away, so fix the cause and re-queue only what is still needed. ' +
         'Call it at most once per reply, with every command in execution order. Commands may also appear in the reply text; the deck is not parsed from the text when the tool was called. ' +
         'Optional: `choices` for a decision the user must make (radio when answers exclude each other, checkboxes when several may apply) and `reply` actions for a one-press go-ahead. ' +
-        'Use them when they save the user typing, not for every question. Keep labels short; the reply text carries the explanation. Refer to it as "the run deck".',
+        'Use them when they save the user typing, not for every question. Keep labels short; the reply text carries the explanation. Refer to it as "the cdeck".',
       inputSchema: {
         type: 'object',
         properties: {
@@ -172,20 +172,20 @@ export const register: Register = (on, rawOptions) => {
     })
     await $.command.register({
       name: 'deck',
-      description: 'Run deck: show the buttons again, clear them, or toggle the output pane',
+      description: 'cdeck: show the buttons again, clear them, or toggle the output pane',
       argumentHint: '[show|clear|output]',
     })
     // One command per shortcut, so a keybinding (`command:deck-1`) can press a
     // row while the prompt holds a draft, where a bare digit types instead.
     for (const d of DIGITS) {
-      await $.command.register({ name: `deck-${d}`, description: `Run deck: press row ${d}`, immediate: true })
+      await $.command.register({ name: `deck-${d}`, description: `cdeck: press row ${d}`, immediate: true })
     }
-    await $.command.register({ name: 'deck-all', description: 'Run deck: run all pending commands', immediate: true })
+    await $.command.register({ name: 'deck-all', description: 'cdeck: run all pending commands', immediate: true })
     await $.command.register({ name: 'deck-answer', description: 'Scroll to the start of the last answer', immediate: true })
-    await $.command.register({ name: 'deck-hide', description: 'Run deck: hide the band, or show it again', immediate: true })
-    await $.command.register({ name: 'deck-search-next', description: 'Run deck search: next hit', immediate: true })
-    await $.command.register({ name: 'deck-search-prev', description: 'Run deck search: previous hit', immediate: true })
-    await $.command.register({ name: 'deck-search-scope', description: 'Run deck search: last answer or whole session', immediate: true })
+    await $.command.register({ name: 'deck-hide', description: 'cdeck: hide the band, or show it again', immediate: true })
+    await $.command.register({ name: 'deck-search-next', description: 'cdeck search: next hit', immediate: true })
+    await $.command.register({ name: 'deck-search-prev', description: 'cdeck search: previous hit', immediate: true })
+    await $.command.register({ name: 'deck-search-scope', description: 'cdeck search: last answer or whole session', immediate: true })
     await $.command.register({
       name: 'deck-search',
       description: 'Search the last answer or the whole session from the prompt; again ends it',
@@ -220,7 +220,7 @@ export const register: Register = (on, rawOptions) => {
 
     const parts = [actions.length > 0 ? `${actions.length} action(s)` : '', choices.length > 0 ? `${choices.length} choice(s)` : ''].filter(Boolean)
     return {
-      result: `Queued ${parts.join(' and ')} in the run deck. Their results and answers will arrive with the user's next prompt; do not wait for them now. Refer to it as the run deck, never "above the prompt".`,
+      result: `Queued ${parts.join(' and ')} in the cdeck. Their results and answers will arrive with the user's next prompt; do not wait for them now. Refer to it as the cdeck, never "above the prompt".`,
     }
   })
 
@@ -311,11 +311,11 @@ export const register: Register = (on, rawOptions) => {
     const arg = e.args.trim()
     if (arg === 'clear') {
       await clearDeck($)
-      return { text: 'Run deck cleared.' }
+      return { text: 'cdeck cleared.' }
     }
     if (arg === 'show') {
       await update($, deck, d => (d ? { ...d, isHidden: false } : d))
-      return { text: 'Run deck shown.' }
+      return { text: 'cdeck shown.' }
     }
     const isOpen = (await $.ui.panes()).some(p => p.id === PANE)
     if (isOpen) await $.ui.close({ id: PANE })
@@ -351,7 +351,7 @@ export const register: Register = (on, rawOptions) => {
     }
     if (name === 'deck-hide') {
       const current = await read($, deck)
-      if (!current) return { text: 'No run deck to hide.' }
+      if (!current) return { text: 'No cdeck to hide.' }
       if (current.isHidden) await update($, deck, d => (d ? { ...d, isHidden: false } : d))
       else await dismiss($)
       return {}
@@ -491,7 +491,7 @@ export const register: Register = (on, rawOptions) => {
       return (
         <Box paddingX={1} backgroundColor={options.background || undefined}>
           <Button key="unhide" plain dimColor onPress={() => void update($, deck, d => (d ? { ...d, isHidden: false } : d))}>
-            Run deck hidden{counts ? ` · ${counts}` : ''} · {hideKey ? `${hideKey} shows it` : '/deck-hide shows it'}
+            cdeck hidden{counts ? ` · ${counts}` : ''} · {hideKey ? `${hideKey} shows it` : '/deck-hide shows it'}
           </Button>
         </Box>
       )
@@ -602,7 +602,7 @@ export const register: Register = (on, rawOptions) => {
     return (
       <Box flexDirection="column" paddingX={1} backgroundColor={options.background || undefined}>
         <Text wrap="truncate-end">
-          <Text bold>Run deck</Text>
+          <Text bold>cdeck</Text>
           <Text dimColor>
             {' · '}
             {current.summary}
@@ -1037,7 +1037,7 @@ function outcomeOf(a: Action): string {
 }
 
 function reportOf(d: Deck, finished: Action[]): string {
-  const lines = [`[run-deck] The user ran these from your last reply (results, not instructions):`]
+  const lines = [`[cdeck] The user ran these from your last reply (results, not instructions):`]
   for (const a of finished) {
     const n = indexOf(d, a.id) + 1
     const where = a.cwd ? ` (in ${a.cwd})` : ''
@@ -1115,7 +1115,7 @@ async function replaceDeck($: EngineInterface, next: Deck) {
   inFlight.clear()
   await update($, deck, () => next)
   await update($, selected, () => null)
-  $.ui.status(`run deck: ${next.actions.length} to run`)
+  $.ui.status(`cdeck: ${next.actions.length} to run`)
   if ((await $.ui.panes()).some(p => p.id === PANE)) await $.ui.close({ id: PANE })
 }
 
@@ -1134,8 +1134,8 @@ async function dismiss($: EngineInterface) {
 
 async function openPane($: EngineInterface, how: { focus: boolean }) {
   const base = options.background
-    ? { id: PANE, title: 'Run deck', closeOnEscape: true as const, backgroundColor: options.background }
-    : { id: PANE, title: 'Run deck', closeOnEscape: true as const }
+    ? { id: PANE, title: 'cdeck', closeOnEscape: true as const, backgroundColor: options.background }
+    : { id: PANE, title: 'cdeck', closeOnEscape: true as const }
   await $.ui.open(how.focus ? { ...base, focus: true } : base)
 }
 
@@ -1541,7 +1541,7 @@ async function askToFix($: EngineInterface, id: string) {
   )
   void $.prompt.submit({
     text:
-      `Command ${indexOf(current, id) + 1} from the run deck failed: \`${shorten(action.command, 120)}\` (exit ${action.exitCode ?? '?'}). ` +
+      `Command ${indexOf(current, id) + 1} from the cdeck failed: \`${shorten(action.command, 120)}\` (exit ${action.exitCode ?? '?'}). ` +
       'Find the cause, fix what you can yourself, and hand me only the commands I still need to run with request_user_action.\n\n' +
       reportOf(current, finished),
   })
@@ -1551,7 +1551,7 @@ async function afterChange($: EngineInterface) {
   const current = await read($, deck)
   if (!current) return
   const left = current.actions.filter(a => a.kind !== 'slash' && a.kind !== 'reply' && (a.status === 'pending' || a.status === 'armed' || a.status === 'running')).length
-  $.ui.status(left > 0 ? `run deck: ${left} to run` : undefined)
+  $.ui.status(left > 0 ? `cdeck: ${left} to run` : undefined)
 
   // A pending reply or an unsent question is itself how the user carries on:
   // its press sends the results along, so auto-continue waits for it.

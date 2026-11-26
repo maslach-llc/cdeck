@@ -12,7 +12,7 @@ const MESSAGES = [
 ] as const
 
 const BAND = {
-  plugin: 'run-deck',
+  plugin: 'cdeck',
   component: 'AbovePrompt',
   requestId: 'band',
   props: { hasSurvey: false, isWorking: false, maxRows: 12, bodyColumns: 80, scroll: { offset: 0, bodyRows: 10 }, view: {} },
@@ -51,7 +51,7 @@ test('the shortcut turns the band into search, the prompt is the field, Enter mo
   const toasts: string[] = []
   const fills: string[] = []
   let draft = 'half-typed prompt'
-  on('tool.register', () => ({ value: { tool: 'mcp__run-deck__request_user_action' } }))
+  on('tool.register', () => ({ value: { tool: 'mcp__cdeck__request_user_action' } }))
   on('command.register', () => ({ value: { command: 'deck' } }))
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   on('env.get', () => ({ value: undefined }))
