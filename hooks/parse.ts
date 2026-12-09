@@ -142,9 +142,16 @@ export function parseBlock(block: string): ParsedAction[] {
   return actions
 }
 
+/**
+ * One line of at most `max` characters: text past the first line break, or past
+ * `max`, is cut and marked with an ellipsis.
+ */
 export function shorten(command: string, max = 60): string {
-  const oneLine = command.replace(/\s*\n\s*/g, ' ')
-  return oneLine.length > max ? `${oneLine.slice(0, max - 1)}…` : oneLine
+  const text = command.trim()
+  const lineEnd = text.indexOf('\n')
+  const firstLine = (lineEnd < 0 ? text : text.slice(0, lineEnd)).trimEnd()
+  const line = lineEnd < 0 ? firstLine : `${firstLine}…`
+  return line.length > max ? `${firstLine.slice(0, max - 1)}…` : line
 }
 
 /**

@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { classifyKind, classifyRisk, lastShellBlock, parseBlock, stepKey } from '../hooks/parse'
+import { classifyKind, classifyRisk, lastShellBlock, parseBlock, shorten, stepKey } from '../hooks/parse'
 
 const REPLY = `## Summary
 
@@ -71,4 +71,13 @@ test('stepKey walks the rows and stops at the ends', () => {
   expect(stepKey(keys, 'send', 1)).toBe('send')
   expect(stepKey(keys, 't1', -1)).toBe('t1')
   expect(stepKey([], null, 1)).toBeUndefined()
+})
+
+test('shorten cuts at the first line break', () => {
+  expect(shorten('first line\nsecond line')).toBe('first line…')
+  expect(shorten('  one line  ')).toBe('one line')
+  expect(shorten('x'.repeat(70), 60)).toBe(`${'x'.repeat(59)}…`)
+  expect(shorten(`${'x'.repeat(70)}\nmore`, 60)).toBe(`${'x'.repeat(59)}…`)
+  expect(shorten(`${'x'.repeat(60)}\nmore`, 60)).toBe(`${'x'.repeat(59)}…`)
+  expect(shorten('x'.repeat(60), 60)).toBe('x'.repeat(60))
 })
