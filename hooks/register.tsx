@@ -638,7 +638,7 @@ export const register: Register = (on, rawOptions) => {
           <Button key="details" plain hotkey="i" onPress={() => void showDetails($)}>
             details
           </Button>
-          <Button key="copy" plain hotkey="c" onPress={p => void $.ui.copy({ text: blockOf(current), surface: p.surface })}>
+          <Button key="copy" plain hotkey="c" onPress={p => void copyWithSnippet($, blockOf(current), p.surface)}>
             copy
           </Button>
           <Button key="dismiss" plain hotkey="x" role="dismiss" onPress={() => void dismiss($)}>
@@ -1078,7 +1078,7 @@ async function deckFromReply($: EngineInterface, answer: string) {
     actions,
     isHidden: false,
   })
-  if (options.copy) void $.ui.copy({ text: block.endsWith('\n') ? block : `${block}\n` })
+  if (options.copy) void copyWithSnippet($, block.endsWith('\n') ? block : `${block}\n`)
 }
 
 // At the end of a turn with nothing left to run and the context past the
@@ -1301,6 +1301,21 @@ async function showDetails($: EngineInterface) {
   if (first) await showOutput($, first.id, true)
 }
 
+// What a copy put on the clipboard, as one short line: the first command and
+// how many other lines come with it (a leading cd is not the one shown).
+// The toast says what was copied, never how.
+function snippetOf(text: string): string {
+  const lines = text.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#'))
+  const first = lines.find(l => !/^cd\s/.test(l)) ?? lines[0] ?? ''
+  const more = lines.length - 1
+  return `${shorten(first, 50)}${more > 0 ? ` (+${more} more line${more === 1 ? '' : 's'})` : ''}`
+}
+
+async function copyWithSnippet($: EngineInterface, text: string, surface?: Surface) {
+  const copied = await $.ui.copy({ text, surface })
+  $.ui.toast(copied.isCopied ? `Copied: ${snippetOf(text)}` : 'Could not copy to the clipboard', { timeoutMs: 3000 })
+}
+
 async function rerun($: EngineInterface, id: string, surface: Surface | undefined) {
   if (inFlight.has(id)) return
   const current = await read($, deck)
@@ -1328,7 +1343,11 @@ async function runInteractive($: EngineInterface, action: Action, surface?: Surf
   const inTmux = Boolean(await $.env.get('TMUX'))
   if (!inTmux) {
     const copied = await $.ui.copy({ text: action.command, surface })
-    $.ui.toast(copied.isCopied ? 'Needs a terminal: command copied, paste it in a shell' : 'Needs a terminal: run it in a shell yourself')
+    $.ui.toast(
+      copied.isCopied
+        ? `Needs a terminal, copied: ${snippetOf(action.command)}`
+        : 'Needs a terminal: run it in a shell yourself',
+    )
     return
   }
   const made = await $.process.run(['tmux', 'split-window', '-h', '-l', '50%', '-c', cwd, '-P', '-F', '#{pane_id}'])

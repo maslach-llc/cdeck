@@ -17,7 +17,8 @@ const BAND = {
 const ANSWER = 'Done.\n\n## Run\n\n```bash\ncd ~/app\nnpm run build\ngit push origin main\n```\n'
 
 // Every hook beneath the plugin is registered before the first call on `$`.
-function stubEngine(on: any, extra: (on: any) => void = () => {}) {
+// `seen`, when given, records the toasts and the copied text.
+function stubEngine(on: any, extra: (on: any) => void = () => {}, seen?: { toasts: string[]; copies: string[] }) {
   on('tool.register', () => ({ value: { tool: 'mcp__cdeck__request_user_action' } }))
   on('command.register', () => ({ value: { command: 'deck' } }))
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
@@ -26,8 +27,14 @@ function stubEngine(on: any, extra: (on: any) => void = () => {}) {
   on('ui.status', () => ({ value: undefined }))
   on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200000, tokens: 20000, percent: 10 }, rateLimits: [] } }))
   on('env.get', () => ({ value: undefined }))
-  on('ui.toast', () => ({ value: undefined }))
-  on('ui.copy', () => ({ value: { isCopied: true } }))
+  on('ui.toast', (_: any, e: any) => {
+    seen?.toasts.push(e.text)
+    return { value: undefined }
+  })
+  on('ui.copy', (_: any, e: any) => {
+    seen?.copies.push(e.text)
+    return { value: { isCopied: true } }
+  })
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('ui.close', () => ({ value: undefined }))
   on('ui.panes', () => ({ value: [] }))
@@ -166,5 +173,17 @@ test('without vim_keys the band draws no j / k buttons', async ($, on) => {
   await $.turn.complete({ answer: ANSWER, durationMs: 10, isAborted: false, turnId: 't1', reason: 'answered' })
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect(await ui.find({ key: 'move-down' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('the copy button says what it copied, a snippet and the line count', async ($, on) => {
+  const seen = { toasts: [] as string[], copies: [] as string[] }
+  stubEngine(on, undefined, seen)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.turn.complete({ answer: ANSWER, durationMs: 10, isAborted: false, turnId: 't1', reason: 'answered' })
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  await ui.press({ key: 'copy' })
+  expect(seen.copies.at(-1)).toContain('git push origin main')
+  expect(seen.toasts.at(-1)).toBe('Copied: npm run build (+2 more lines)')
   await ui.unmount()
 })
